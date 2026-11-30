@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 CloudBridge contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Dependency submission (Gradle)
+
+# Submit the Android Gradle dependency graph so that "Dependency review" (see
+# dependency-review.yml) sees Maven changes too, not only the pip manifest.
+# Without this, a PR that bumps android/gradle/libs.versions.toml produces an
+# empty dependency-graph comparison and the licence/vulnerability gate never
+# evaluates the Gradle side (issue #81).
+#
+# Least privilege: the default token is read-only here and only the contents
+# read permission is required to check out and submit the graph. The action is
+# pinned to a full commit SHA, the same pin already reviewed for this repo
+# (gradle/actions v6.4.1, used by ci.yml's wrapper-validation step).
+on:
+  push:
+    branches: [main, develop, "release/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dep-submission-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Submit Android Gradle dependency graph
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          build-root-directory: android
