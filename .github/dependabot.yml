@@ -58,6 +58,8 @@ updates:
           - "androidx.biometric:*"
           - "androidx.datastore:*"
           - "androidx.work:*"
+          - "androidx.camera:*"
+          - "com.squareup.okio:*"
           - "com.google.zxing:*"
           - "com.android.*"
           - "org.jetbrains.kotlin*"
@@ -74,6 +76,7 @@ updates:
           - "androidx.biometric:*"
           - "androidx.datastore:*"
           - "androidx.work:*"
+          - "androidx.camera:*"
       kotlinx-minor:
         applies-to: version-updates
         update-types: ["minor"]

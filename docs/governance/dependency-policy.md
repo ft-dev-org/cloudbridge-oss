@@ -32,7 +32,8 @@ Configuration: `.github/dependabot.yml` (grouping) and `.github/workflows/depend
      - TLS and networking: OkHttp, the OkHttp adapters for Coil and Media3, h11, idna;
      - database and storage: Room, SQLite, DataStore, WorkManager;
      - cryptography and authentication: `cryptography`, cffi, pycparser, androidx.biometric;
-     - pairing: ZXing, `qrcode`;
+     - pairing and camera: ZXing, `qrcode`, CameraX;
+     - I/O under the TLS stack: Okio;
      - request parsing and serving: FastAPI, Starlette, Uvicorn, Pydantic, AnyIO;
      - the build toolchain: AGP, Kotlin, KSP, the Gradle wrapper.
 4. **Grouping reduces noise.** Each ecosystem gets one PR for all its ordinary patch updates. Minor AndroidX updates
