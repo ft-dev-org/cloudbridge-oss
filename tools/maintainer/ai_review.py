@@ -101,7 +101,8 @@ def review_pr(pr: dict, digest: list[str]) -> None:
         for name, cmd, prompt in reviewers():
             results.append((name, run_model(cmd, (PROMPTS / prompt).read_text(encoding="utf-8"), diff)))
     done.parent.mkdir(parents=True, exist_ok=True)
-    done.write_text(json.dumps({"pr": n, "sha": sha, "risk": risk, "results": results}, indent=1), encoding="utf-8")
+    if not any(v["verdict"] == "UNAVAILABLE" for _, v in results):  # otherwise retried on the next run
+        done.write_text(json.dumps({"pr": n, "sha": sha, "risk": risk, "results": results}, indent=1), encoding="utf-8")
     verdicts = ", ".join(f"{name.split(' (')[0]} {v['verdict']}" for name, v in results) or "no reviewer available"
     if risk == "high" or any(v["verdict"] == "BLOCK" for _, v in results):
         who = "**maintainer** (founder only for security, licensing, governance, architecture)"

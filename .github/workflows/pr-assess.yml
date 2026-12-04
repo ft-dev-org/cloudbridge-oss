@@ -80,7 +80,7 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$PR/comments" --input "$RUNNER_TEMP/body.json" >/dev/null
           fi
       - name: Fail closed
-        if: failure()
+        if: failure() || cancelled()
         run: |
           gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: high" >/dev/null || true
           for r in low medium; do gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20$r" >/dev/null 2>&1 || true; done

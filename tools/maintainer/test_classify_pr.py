@@ -49,6 +49,11 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("medium", risk("hub/cloudbridge_hub/thumbs/tests/evil.py"))
         self.assertEqual("medium", risk("android/feature/photos/src/main/tests/Evil.kt"))
 
+    def test_hub_tests_of_security_modules_are_not_low(self):
+        self.assertEqual("medium", risk("hub/tests/test_security_headers.py"))
+        self.assertEqual("medium", risk("hub/tests/test_tlsutil.py"))
+        self.assertEqual("medium", risk("hub/tests/test_private_gallery.py"))
+
     def test_high(self):
         for p in ["android/gradle/libs.versions.toml", "android/app/build.gradle.kts", ".github/workflows/ci.yml",
                   "hub/requirements.txt", "LICENSE", "REUSE.toml", "docs/governance/dependency-policy.md",
