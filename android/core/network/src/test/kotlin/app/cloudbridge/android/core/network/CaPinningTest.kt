@@ -82,7 +82,8 @@ class CaPinningTest {
         serve(leaf(otherCa))
         server.enqueue(MockResponse().setBody("{}"))
         val client = HubClientFactory.pinnedClient(endpoint(), hubCa.certificate.encoded, hubFp) { null }
-        assertTlsRejected("Handshake must fail for a certificate not issued by the pinned CA") {
+        // The trust decision itself: certificate path validation against the pinned CA failed.
+        assertTlsRejected<CertificateException>("Handshake must fail for a certificate not issued by the pinned CA") {
             client.newCall(Request.Builder().url(server.url("/healthz")).build()).execute().close()
         }
     }
@@ -92,7 +93,7 @@ class CaPinningTest {
         serve(leaf(hubCa, "not-the-hub.example"))
         server.enqueue(MockResponse().setBody("{}"))
         val client = HubClientFactory.pinnedClient(endpoint(), hubCa.certificate.encoded, hubFp) { null }
-        assertTlsRejected("Hostname mismatch must be rejected") {
+        assertTlsRejected<javax.net.ssl.SSLPeerUnverifiedException>("Hostname mismatch must be rejected") {
             client.newCall(Request.Builder().url(server.url("/healthz")).build()).execute().close()
         }
     }
@@ -102,13 +103,28 @@ class CaPinningTest {
      * "localhost" resolves to 127.0.0.1 and ::1, OkHttp can report the refused second address with the TLS failure
      * attached as suppressed (findTlsFailure). A success, or a failure without any TLS error, fails the test.
      */
-    private fun assertTlsRejected(message: String, call: () -> Unit) {
+    private inline fun <reified T : Throwable> assertTlsRejected(message: String, call: () -> Unit) {
         try {
             call()
             fail(message)
         } catch (e: java.io.IOException) {
             assertTrue("$message (got $e without a TLS failure)", e.findTlsFailure() != null)
+            assertTrue("$message (expected ${T::class.java.simpleName} in $e)", chain(e).any { it is T })
         }
+    }
+
+    /** The error, its causes and its suppressed errors (what OkHttp attaches from other addresses). */
+    private fun chain(e: Throwable): List<Throwable> {
+        val out = mutableListOf<Throwable>()
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        fun walk(t: Throwable?) {
+            if (t == null || !seen.add(t)) return
+            out += t
+            t.suppressed.forEach(::walk)
+            walk(t.cause)
+        }
+        walk(e)
+        return out
     }
 
     @Test
