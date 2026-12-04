@@ -10,6 +10,26 @@
 /bridge/                            @francescotripepi
 /docs/                              @francescotripepi
 
+# Low-risk paths (docs/governance/contribution-pipeline.md): documentation and tests may also be approved by the
+# reviewers team (maintainers and the least-privilege reviewer account). Later lines win, so the security-sensitive,
+# governance and CI entries below still need the paths' own maintainers.
+/docs/                              @francescotripepi @ft-dev-org/reviewers
+*.md                                @francescotripepi @ft-dev-org/reviewers
+/android/**/src/test/               @francescotripepi @ft-dev-org/reviewers
+/hub/tests/                         @francescotripepi @ft-dev-org/reviewers
+/bridge/Tests/                      @francescotripepi @ft-dev-org/reviewers
+/fastlane/metadata/                 @francescotripepi @ft-dev-org/reviewers
+
+# Governance and licensing: never delegated to automation.
+/docs/governance/                   @francescotripepi
+/GOVERNANCE.md                      @francescotripepi
+/SECURITY.md                        @francescotripepi
+/CONTRIBUTING.md                    @francescotripepi
+/CODE_OF_CONDUCT.md                 @francescotripepi
+/LICENSE                            @francescotripepi
+/LICENSES/                          @francescotripepi
+/REUSE.toml                         @francescotripepi
+
 # Security-sensitive paths (also need a security review, see CONTRIBUTING.md)
 /hub/cloudbridge_hub/security.py    @francescotripepi
 /hub/cloudbridge_hub/tlsutil.py     @francescotripepi
