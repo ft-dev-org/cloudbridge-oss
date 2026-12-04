@@ -77,7 +77,9 @@ LOW_RISK = [
     (r"^fastlane/metadata/android/[A-Za-z-]+/changelogs/[0-9]+\.txt$", "store listing text"),
 ]
 
-NEVER_LOW = re.compile(r"(^|/)src/main/")
+# Never low: production source sets, and the hub tests of security-sensitive modules (editing one could weaken it).
+NEVER_LOW = re.compile(r"(^|/)src/main/|^hub/tests/test_[^/]*(security|tls|netpolicy|visibility|db|private|backupcrypt"
+                       r"|module|auth|pair|token|pin)[^/]*$")
 LOW_STATUSES = {"added", "modified"}
 
 AREAS = [("hub/", "hub"), ("android/", "android"), ("bridge/", "macos"), ("docs/", "documentation"),
