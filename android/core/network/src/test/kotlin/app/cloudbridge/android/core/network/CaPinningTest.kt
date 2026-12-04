@@ -18,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.security.cert.CertificateException
-import javax.net.ssl.SSLException
 
 class CaPinningTest {
     private val server = MockWebServer()
@@ -83,10 +82,8 @@ class CaPinningTest {
         serve(leaf(otherCa))
         server.enqueue(MockResponse().setBody("{}"))
         val client = HubClientFactory.pinnedClient(endpoint(), hubCa.certificate.encoded, hubFp) { null }
-        try {
+        assertTlsRejected("Handshake must fail for a certificate not issued by the pinned CA") {
             client.newCall(Request.Builder().url(server.url("/healthz")).build()).execute().close()
-            fail("Handshake must fail for a certificate not issued by the pinned CA")
-        } catch (_: SSLException) {
         }
     }
 
@@ -95,11 +92,22 @@ class CaPinningTest {
         serve(leaf(hubCa, "not-the-hub.example"))
         server.enqueue(MockResponse().setBody("{}"))
         val client = HubClientFactory.pinnedClient(endpoint(), hubCa.certificate.encoded, hubFp) { null }
-        try {
+        assertTlsRejected("Hostname mismatch must be rejected") {
             client.newCall(Request.Builder().url(server.url("/healthz")).build()).execute().close()
-            fail("Hostname mismatch must be rejected")
-        } catch (_: SSLException) {
-            // SSLPeerUnverifiedException is an SSLException.
+        }
+    }
+
+    /**
+     * The call must fail BECAUSE TLS rejected the server: a TLS or certificate error must be in the error chain. When
+     * "localhost" resolves to 127.0.0.1 and ::1, OkHttp can report the refused second address with the TLS failure
+     * attached as suppressed (findTlsFailure). A success, or a failure without any TLS error, fails the test.
+     */
+    private fun assertTlsRejected(message: String, call: () -> Unit) {
+        try {
+            call()
+            fail(message)
+        } catch (e: java.io.IOException) {
+            assertTrue("$message (got $e without a TLS failure)", e.findTlsFailure() != null)
         }
     }
 
