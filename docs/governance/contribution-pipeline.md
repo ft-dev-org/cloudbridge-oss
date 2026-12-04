@@ -15,7 +15,7 @@ pull request cannot change its own class):
 
 | Class | What it covers | Who approves |
 |---|---|---|
-| `risk: low` | Documentation (outside governance), tests and synthetic fixtures, store text | The project's reviewer account, after the gates in section 2, or any maintainer |
+| `risk: low` | Documentation (outside governance), files in the known test source roots, store text | A maintainer, helped by the automated reviews (later possibly the reviewer account, section 3) |
 | `risk: medium` | Other source code | A human maintainer, helped by the automated reviews |
 | `risk: high` | Security-sensitive code (the CODEOWNERS security section), dependencies, build and toolchain, CI, deployment, licensing, governance, schemas and migrations | A human maintainer. The founder is involved only for security, licensing, governance and architecture decisions |
 
@@ -32,20 +32,31 @@ pull request, it runs two reviews that are independent of each other:
 - **Security and regression review** (Codex): TLS and pinning, privacy, secrets, network destinations, licences,
   CI patterns, and weakened tests.
 
-The diff is treated as untrusted data. Both models get it with no tools and no credentials, and return only a verdict:
-`PASS`, `CONCERNS` or `BLOCK`. The decision is never the model's. A `risk: low` pull request is approved only when all
-of the following are true at that moment:
+The diff is treated as untrusted data. Each model gets it between a random delimiter, in an empty directory, with a
+minimal environment, and returns only a verdict: `PASS`, `CONCERNS` or `BLOCK`. Claude Code runs with no tools, no MCP
+servers and no user or project settings.
 
-1. The base-branch classifier labelled it `risk: low`.
-2. Every required check on its head commit is green.
-3. Both independent reviews returned `PASS`.
-4. The head commit is the one that was reviewed.
+The script is **report-only**. It writes the results and a daily digest on the maintainer's machine. It posts nothing,
+approves nothing and merges nothing. Maintainers use the results to review faster.
 
-Then the reviewer account approves it and enables auto-merge (squash). If anything fails, the reviewer account
-posts its findings as a constructive comment and a maintainer takes over. It never requests changes and never
-approves anything else.
+## 3. Automated approval (not enabled yet)
 
-## 3. Safeguards
+Approval by a dedicated reviewer account is the next step. It will be enabled only after all of the following are
+true. An independent security review of the first design is the source of this list:
+
+1. **Both reviewers are isolated.** They run in a container or as a separate OS user with an empty home that holds
+   only their own login. Codex's read-only sandbox can still read the host's files, so it is not enough on its own.
+2. **No model free text is posted.** Only the verdict and fixed text appear on the pull request.
+3. **The risk class is recomputed immediately before approving,** from the base-branch classifier and the live file
+   list. A label is never trusted. Approval also requires a `main` base branch and that the head commit is the one
+   that was reviewed.
+4. **The merge is pinned to the reviewed commit** (`--match-head-commit`). The `main` ruleset dismisses stale
+   approvals on push and requires approval of the most recent push.
+5. **Every required check is green,** read reliably across all check-run pages.
+6. **CODEOWNERS gives the reviewer account exactly the low-risk paths.** A test keeps them in sync with the
+   classifier and disjoint from the security section.
+
+## 4. Safeguards (now, and for the reviewer account)
 
 - **Nobody approves their own work.** GitHub prevents authors from approving their own pull requests, and the
   reviewer account opens no pull requests.
@@ -71,13 +82,13 @@ approves anything else.
 
 GitHub's terms allow one free machine account per person, for automation.
 
-## 4. Escalation and reporting
+## 5. Escalation and reporting
 
 The founder is asked only about critical architectural, security, licensing and governance decisions. Everything else
-appears in a daily digest written by `ai_review.py`: each pull request with its risk, the review verdicts, the action
-taken, and whether a person needs to look.
+appears in a daily digest written by `ai_review.py`: each pull request with its head commit, its risk, the review
+verdicts, and who needs to look.
 
-## 5. Becoming a maintainer
+## 6. Becoming a maintainer
 
 Regular contributors are invited to review in their area, and then to become area maintainers (for example, Android).
 Maintainers join the `maintainers` team and co-own their area in CODEOWNERS. See

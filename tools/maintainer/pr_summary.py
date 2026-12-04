@@ -17,9 +17,8 @@ import sys
 BASE = "https://github.com/ft-dev-org/cloudbridge-oss/blob/main"
 
 NEXT = {
-    "low": "Documentation, tests or store text only. Once every required check passes, it gets two independent "
-           "automated reviews (technical, and security/regression). When both pass it can be approved by the "
-           "project's reviewer account, where that is enabled, or otherwise by a maintainer.",
+    "low": "Documentation, tests or store text only. It gets two independent automated reviews (technical, and "
+           "security/regression) to speed things up, and a maintainer approves it, usually quickly.",
     "medium": "Source code outside the security-sensitive areas. Automated reviews leave comments here, and a "
               "maintainer reviews and approves it. We aim for a first response within 48 hours.",
     "high": "It touches security-sensitive code, dependencies, the build, CI, licensing or governance. These always "
