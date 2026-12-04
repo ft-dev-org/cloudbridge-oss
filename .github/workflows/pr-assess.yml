@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 CloudBridge contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Contribution assessment (docs/governance/contribution-pipeline.md): labels every pull request with a deterministic
+# risk class and keeps ONE friendly status comment up to date for the contributor.
+#
+# Security model: pull_request_target runs the BASE branch's workflow and code with a write token, so this job never
+# checks out, builds or runs anything from the pull request. The classifier comes from the base branch, so a pull
+# request cannot change its own risk class. Contributor-controlled strings (titles, bodies, branch names, file names)
+# never reach a shell: the only PR input is the file list, read from the API into a file and parsed in Python, and the
+# comment shows our rule names, never file names. This job approves nothing and merges nothing.
+name: Contribution assessment
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-assess-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assess:
+    name: Assess risk and update the contributor summary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (base branch: the default for pull_request_target)
+        with:
+          persist-credentials: false
+      - name: Classify and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          ASSOC: ${{ github.event.pull_request.author_association }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[]' | jq -s '.' > "$RUNNER_TEMP/files.json"
+          python3 -I tools/maintainer/classify_pr.py "$RUNNER_TEMP/files.json" > "$RUNNER_TEMP/risk.json"
+          python3 -I tools/maintainer/pr_summary.py "$RUNNER_TEMP/risk.json" "$PR_USER" "$ASSOC" > "$RUNNER_TEMP/comment.md"
+          risk="$(jq -r .risk "$RUNNER_TEMP/risk.json")"
+          case "$risk" in low|medium|high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
+          for r in low medium high; do
+            if [ "$r" != "$risk" ]; then gh pr edit "$PR" -R "$REPO" --remove-label "risk: $r" >/dev/null 2>&1 || true; fi
+          done
+          gh pr edit "$PR" -R "$REPO" --add-label "risk: $risk" >/dev/null
+          # Dependabot pull requests are handled by dependabot-automerge.yml: label only, no comment.
+          if [ "$PR_USER" = "dependabot[bot]" ]; then exit 0; fi
+          marker='<!-- cloudbridge-contribution-assessment -->'
+          existing="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -1)"
+          body="$(jq -Rs --arg m "$marker" '{body: ($m + "\n" + .)}' < "$RUNNER_TEMP/comment.md")"
+          if [ -n "$existing" ]; then
+            printf '%s' "$body" | gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input - >/dev/null
+          else
+            printf '%s' "$body" | gh api -X POST "repos/$REPO/issues/$PR/comments" --input - >/dev/null
+          fi
