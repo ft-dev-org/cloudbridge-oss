@@ -53,6 +53,9 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("medium", risk("hub/tests/test_security_headers.py"))
         self.assertEqual("medium", risk("hub/tests/test_tlsutil.py"))
         self.assertEqual("medium", risk("hub/tests/test_private_gallery.py"))
+        self.assertEqual("medium", risk("hub/tests/conftest.py"))
+        self.assertEqual("medium", risk("hub/tests/helpers/fake_hub.py"))
+        self.assertEqual("medium", risk("hub/tests/fixtures/tls/ca.pem"))
 
     def test_high(self):
         for p in ["android/gradle/libs.versions.toml", "android/app/build.gradle.kts", ".github/workflows/ci.yml",

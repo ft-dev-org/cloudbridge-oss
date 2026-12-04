@@ -102,7 +102,11 @@ def review_pr(pr: dict, digest: list[str]) -> None:
         for name, cmd, prompt in reviewers():
             results.append((name, run_model(cmd, (PROMPTS / prompt).read_text(encoding="utf-8"), diff)))
     done.parent.mkdir(parents=True, exist_ok=True)
-    if not any(v["verdict"] == "UNAVAILABLE" for _, v in results):  # otherwise retried on the next run
+    tries = done.with_suffix(".tries")
+    attempt = (int(tries.read_text()) if tries.exists() and tries.read_text().strip().isdigit() else 0) + 1
+    if any(v["verdict"] == "UNAVAILABLE" for _, v in results) and attempt < 3:
+        tries.write_text(str(attempt))  # retried on the next run, at most 3 times per head commit
+    else:
         done.write_text(json.dumps({"pr": n, "sha": sha, "risk": risk, "results": results}, indent=1), encoding="utf-8")
     verdicts = ", ".join(f"{name.split(' (')[0]} {v['verdict']}" for name, v in results) or "no reviewer available"
     if risk == "high" or any(v["verdict"] == "BLOCK" for _, v in results):

@@ -70,7 +70,7 @@ HIGH_RISK = [
 LOW_RISK = [
     (r"^docs/(?!governance/)[^\0]*\.(md|png|jpg|jpeg|svg|webp)$", "documentation"),
     (r"^(README|CHANGELOG|ROADMAP|DEVELOPMENT|CONTRIBUTORS|AUTHORS)\.md$", "documentation"),
-    (r"^hub/tests/", "tests"),
+    (r"^hub/tests/test_[^/]*\.py$", "tests"),  # fixtures, conftest.py and helpers are not low
     (r"^bridge/Tests/", "tests"),
     (r"^android/([^/]+/){1,2}src/(test|testDebug|testRelease|testBeta|testHiddenAlbum|androidTest)/", "tests"),
     (r"^fastlane/metadata/android/[A-Za-z-]+/[^/]+\.txt$", "store listing text"),
@@ -78,8 +78,8 @@ LOW_RISK = [
 ]
 
 # Never low: production source sets, and the hub tests of security-sensitive modules (editing one could weaken it).
-NEVER_LOW = re.compile(r"(^|/)src/main/|^hub/tests/test_[^/]*(security|tls|netpolicy|visibility|db|private|backupcrypt"
-                       r"|module|auth|pair|token|pin)[^/]*$")
+NEVER_LOW = re.compile(r"(^|/)src/main/|^hub/tests/.*(security|tls|netpolicy|visibility|db|private|backupcrypt"
+                       r"|module|auth|pair|token|pin)")
 LOW_STATUSES = {"added", "modified"}
 
 AREAS = [("hub/", "hub"), ("android/", "android"), ("bridge/", "macos"), ("docs/", "documentation"),
