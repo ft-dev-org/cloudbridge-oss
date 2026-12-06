@@ -170,7 +170,7 @@ jobs:
           java-version: "17"
       - name: Build debug and unsigned release APKs
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleRelease
+        run: ./gradlew --no-daemon --no-build-cache --stacktrace assembleDebug assembleRelease
       - name: Checksums
         working-directory: android
         run: find app -path '*/outputs/apk/*' -name '*.apk' -exec sha256sum {} + | tee apk-SHA256SUMS

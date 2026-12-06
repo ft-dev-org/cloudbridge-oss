@@ -192,12 +192,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # No Gradle home cache (issue #103): restored plugins and jars are executable and, without dependency
+      # verification, unchecked, so a cache could make a later required check lie. --stacktrace names the HTTP cause
+      # if a download fails; --no-build-cache keeps any task output from being reused.
       - name: "Test, lint and build (no signing configuration: the release APK is unsigned)"
         working-directory: android
         env:
           # The timing-sensitive end-to-end paging tests run in the non-blocking job below (issue #76).
           CB_SKIP_PAGING_E2E: "true"
-        run: ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest :core:edit:test lint assembleDebug assembleRelease
+        run: >-
+          ./gradlew --no-daemon --no-build-cache --stacktrace
+          testDebugUnitTest testReleaseUnitTest :core:edit:test lint assembleDebug assembleRelease
 
   android-paging-e2e:
     name: Android end-to-end paging tests (non-blocking, issue 76)
@@ -215,7 +220,7 @@ jobs:
           java-version: "17"
       - name: AssetPagingEndToEndTest (timing-sensitive under CPU load)
         working-directory: android
-        run: ./gradlew --no-daemon :core:data:testDebugUnitTest --tests '*AssetPagingEndToEndTest'
+        run: ./gradlew --no-daemon --no-build-cache --stacktrace :core:data:testDebugUnitTest --tests '*AssetPagingEndToEndTest'
 
   connector:
     name: Mac connector (swift build, swift test)
