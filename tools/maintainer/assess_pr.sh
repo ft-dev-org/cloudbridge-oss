@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 CloudBridge contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Assesses ONE pull request: risk label and the contributor summary comment (docs/governance/contribution-pipeline.md).
+#
+#     assess_pr.sh <pr-number>        (env: GH_TOKEN, REPO, RUNNER_TEMP)
+#
+# Runs in .github/workflows/pr-assess.yml from the DEFAULT branch checkout. It reads the pull request only through
+# the GitHub API and never checks out, builds or runs anything from it. Contributor-controlled strings never reach a
+# shell: file names go from the API into a file parsed in Python, and the comment shows our rule names only.
+set -euo pipefail
+
+PR="${1:-}"
+case "$PR" in '' | *[!0-9]*) echo "::error::invalid pull request number"; exit 1 ;; esac
+: "${REPO:?}" "${RUNNER_TEMP:?}"
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$RUNNER_TEMP/pr-$PR"
+mkdir -p "$work"
+
+gh api "repos/$REPO/pulls/$PR" > "$work/pr.json"
+state="$(jq -r .state "$work/pr.json")"
+[ "$state" = "open" ] || { echo "pull request $PR is $state: nothing to do"; exit 0; }
+author="$(jq -r .user.login "$work/pr.json")"
+assoc="$(jq -r .author_association "$work/pr.json")"
+changed="$(jq -r .changed_files "$work/pr.json")"
+case "$changed" in '' | *[!0-9]*) echo "::error::unreadable changed_files"; exit 1 ;; esac
+
+# Risk class: computed from main's classifier and CODEOWNERS on the API file list (fail closed on any doubt).
+gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[]' | jq -s '.' > "$work/files.json"
+python3 -I "$here/classify_pr.py" "$work/files.json" --changed-files "$changed" > "$work/risk.json"
+risk="$(jq -r .risk "$work/risk.json")"
+case "$risk" in low | medium | high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
+
+# Exactly one risk label.
+gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $risk" > /dev/null
+for r in low medium high; do
+  if [ "$r" != "$risk" ]; then
+    gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20$r" > /dev/null 2>&1 || true
+  fi
+done
+echo "pull request $PR: risk $risk"
+
+# One sticky contributor comment (not for Dependabot: dependency updates follow docs/governance/dependency-policy.md).
+[ "$author" = "dependabot[bot]" ] && exit 0
+python3 -I "$here/pr_summary.py" "$work/risk.json" "$author" "$assoc" > "$work/comment.md"
+marker='<!-- cloudbridge-contribution-assessment -->'
+gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+  --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
+  > "$work/existing.txt"
+existing="$(sed -n 1p "$work/existing.txt")"
+jq -Rs --arg m "$marker" '{body: ($m + "\n" + .)}' < "$work/comment.md" > "$work/body.json"
+if [ -n "$existing" ]; then
+  gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input "$work/body.json" > /dev/null
+else
+  gh api -X POST "repos/$REPO/issues/$PR/comments" --input "$work/body.json" > /dev/null
+fi

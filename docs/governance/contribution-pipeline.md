@@ -5,13 +5,19 @@ This page says what happens to a pull request after you open it.
 
 ## 1. Every pull request
 
-Within a minute, the **Contribution assessment** workflow does two things:
+Within a minute or two, the **Contribution assessment** workflow does two things:
 - It labels the pull request `risk: low`, `risk: medium` or `risk: high`.
 - It posts one status comment, which it keeps up to date. The comment explains the review track and how to fix the
-  usual problems, such as a missing DCO sign-off.
+  usual problems, such as a missing DCO sign-off. It also gives technical hints, for example when production code
+  changes without any test change.
 
-The risk class depends only on which paths changed (`tools/maintainer/classify_pr.py`, from the base branch, so a
-pull request cannot change its own class):
+How it stays safe: a tiny trigger workflow runs on the pull request with no permissions and no secrets. When it
+completes, the assessment itself runs from `main` (`workflow_run`). It reads the pull request only through the GitHub
+API and never checks out, builds or runs contributor code with its write token. For a first-time contributor from a
+fork, GitHub asks a maintainer to approve the first workflow run; the assessment follows once that happens.
+
+The risk class depends only on which paths changed (`tools/maintainer/classify_pr.py` and `CODEOWNERS`, both from
+`main`, so a pull request cannot change its own class):
 
 | Class | What it covers | Who approves |
 |---|---|---|
