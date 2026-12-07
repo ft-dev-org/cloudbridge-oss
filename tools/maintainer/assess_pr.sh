@@ -32,6 +32,12 @@ python3 -I "$here/classify_pr.py" "$work/files.json" --changed-files "$changed" 
 risk="$(jq -r .risk "$work/risk.json")"
 case "$risk" in low | medium | high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
 
+# The file list must belong to the head we started with: if the pull request moved meanwhile, publish nothing (the
+# newer push has its own run, and the sweep covers it too).
+head="$(jq -r .head.sha "$work/pr.json")"
+now="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)"
+if [ "$head" != "$now" ]; then echo "pull request $PR moved during assessment: superseded, nothing published"; exit 0; fi
+
 # Exactly one risk label: remove the others first, add ours, then verify (a failure here fails closed in the caller).
 for r in low medium high; do
   if [ "$r" != "$risk" ]; then

@@ -31,8 +31,10 @@ on:
 
 permissions: {}
 
+# One queue for every entry point, so two runs never update the same pull request at the same time. GitHub keeps at
+# most one pending run per group; a pending run replaced by a newer one is covered by that run or the next sweep.
 concurrency:
-  group: pr-assess-${{ github.event.workflow_run.head_sha || 'sweep' }}
+  group: pr-assess
   cancel-in-progress: false
 
 jobs:
@@ -79,31 +81,46 @@ jobs:
           set -euo pipefail
           status=0
           while read -r pr; do
-            if ! bash tools/maintainer/assess_pr.sh "$pr"; then
+            if bash tools/maintainer/assess_pr.sh "$pr"; then
+              echo "$pr" >> "$RUNNER_TEMP/ok.txt"
+            else
               status=1
               echo "::warning::assessment of pull request $pr failed: labelling it risk: high (fail closed)"
-              echo "$pr" >> "$RUNNER_TEMP/failed.txt"
             fi
           done < "$RUNNER_TEMP/prs.txt"
           exit "$status"
       - name: Fail closed
-        # Any failure, timeout or cancellation: every pull request of this commit that was not assessed successfully
-        # (or all of them, if the lookup itself failed) gets risk: high, and the lower labels are removed.
+        # Any failure, timeout or cancellation: every candidate pull request NOT recorded as assessed successfully
+        # gets risk: high, verified, then the lower labels are removed. If discovery itself failed, it is retried.
         if: failure() || cancelled()
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -s "$RUNNER_TEMP/failed.txt" ]; then
-            prs="$(cat "$RUNNER_TEMP/failed.txt")"
-          elif [ -s "$RUNNER_TEMP/prs.txt" ]; then
-            prs="$(cat "$RUNNER_TEMP/prs.txt")"
+          candidates="$RUNNER_TEMP/candidates.txt"
+          if [ -s "$RUNNER_TEMP/prs.txt" ]; then
+            cp "$RUNNER_TEMP/prs.txt" "$candidates"
+          elif [ "$EVENT" != "workflow_run" ]; then
+            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .number' > "$candidates" || true
           elif [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            prs="$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' || true)"
-          else
-            prs=""
+            { gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' || true
+              gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+                --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" || true
+            } > "$candidates"
           fi
-          for pr in $prs; do
-            [[ "$pr" =~ ^[0-9]+$ ]] || continue
-            gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=risk: high" > /dev/null || true
-            for r in low medium; do
-              gh api -X DELETE "repos/$REPO/issues/$pr/labels/risk:%20$r" > /dev/null 2>&1 || true
-            done
-          done
+          touch "$candidates" "$RUNNER_TEMP/ok.txt"
+          unrecovered=0
+          { grep -E '^[0-9]+$' "$candidates" || true; } | sort -un > "$RUNNER_TEMP/todo.txt"
+          while read -r pr; do
+            if grep -qx "$pr" "$RUNNER_TEMP/ok.txt"; then continue; fi
+            if gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=risk: high" > /dev/null; then
+              for r in low medium; do
+                gh api -X DELETE "repos/$REPO/issues/$pr/labels/risk:%20$r" > /dev/null 2>&1 || true
+              done
+              echo "pull request $pr: risk high (fail closed)"
+            else
+              echo "::error::could not label pull request $pr risk: high; it stays unassessed until the next sweep"
+              unrecovered=1
+            fi
+          done < "$RUNNER_TEMP/todo.txt"
+          [ -s "$candidates" ] || echo "::error::no candidate pull requests could be determined; the next sweep retries"
+          exit "$unrecovered"
