@@ -10,6 +10,53 @@
 /bridge/                            @francescotripepi
 /docs/                              @francescotripepi
 
+# Low-risk paths (docs/governance/contribution-pipeline.md): the reviewers team (maintainers and the least-privilege
+# reviewer account) may also approve exactly the paths the classifier calls low. Later lines win, so the overrides and
+# the security-sensitive entries below keep everything else with the paths' own maintainers.
+# tools/maintainer/test_reviewer_act.py fails if a file the team may approve is not low risk.
+/docs/**/*.md                       @francescotripepi @ft-dev-org/reviewers
+/docs/**/*.png                      @francescotripepi @ft-dev-org/reviewers
+/docs/**/*.jpg                      @francescotripepi @ft-dev-org/reviewers
+/docs/**/*.jpeg                     @francescotripepi @ft-dev-org/reviewers
+/docs/**/*.svg                      @francescotripepi @ft-dev-org/reviewers
+/docs/**/*.webp                     @francescotripepi @ft-dev-org/reviewers
+/README.md                          @francescotripepi @ft-dev-org/reviewers
+/CHANGELOG.md                       @francescotripepi @ft-dev-org/reviewers
+/ROADMAP.md                         @francescotripepi @ft-dev-org/reviewers
+/DEVELOPMENT.md                     @francescotripepi @ft-dev-org/reviewers
+/CONTRIBUTORS.md                    @francescotripepi @ft-dev-org/reviewers
+/AUTHORS.md                         @francescotripepi @ft-dev-org/reviewers
+/hub/tests/test_*.py                @francescotripepi @ft-dev-org/reviewers
+/android/*/src/test/                @francescotripepi @ft-dev-org/reviewers
+/android/*/*/src/test/              @francescotripepi @ft-dev-org/reviewers
+/bridge/Tests/                      @francescotripepi @ft-dev-org/reviewers
+/fastlane/metadata/android/*/*.txt  @francescotripepi @ft-dev-org/reviewers
+/fastlane/metadata/android/*/changelogs/*.txt @francescotripepi @ft-dev-org/reviewers
+
+# Never delegated to automation: hub tests of security-sensitive modules (editing one could weaken it), security
+# documentation, governance and licensing.
+/hub/tests/*security*               @francescotripepi
+/hub/tests/*tls*                    @francescotripepi
+/hub/tests/*netpolicy*              @francescotripepi
+/hub/tests/*visibility*             @francescotripepi
+/hub/tests/*db*                     @francescotripepi
+/hub/tests/*private*                @francescotripepi
+/hub/tests/*backupcrypt*            @francescotripepi
+/hub/tests/*module*                 @francescotripepi
+/hub/tests/*auth*                   @francescotripepi
+/hub/tests/*pair*                   @francescotripepi
+/hub/tests/*token*                  @francescotripepi
+/hub/tests/*pin*                    @francescotripepi
+/docs/threat-model.md               @francescotripepi
+/docs/governance/                   @francescotripepi
+/GOVERNANCE.md                      @francescotripepi
+/SECURITY.md                        @francescotripepi
+/CONTRIBUTING.md                    @francescotripepi
+/CODE_OF_CONDUCT.md                 @francescotripepi
+/LICENSE                            @francescotripepi
+/LICENSES/                          @francescotripepi
+/REUSE.toml                         @francescotripepi
+
 # Security-sensitive paths (also need a security review, see CONTRIBUTING.md)
 /hub/cloudbridge_hub/security.py    @francescotripepi
 /hub/cloudbridge_hub/tlsutil.py     @francescotripepi

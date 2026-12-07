@@ -39,10 +39,23 @@ servers and no user or project settings.
 The script is **report-only**. It writes the results and a daily digest on the maintainer's machine. It posts nothing,
 approves nothing and merges nothing. Maintainers use the results to review faster.
 
-## 3. Automated approval (not enabled yet)
+## 3. Automated approval (implemented; off until the reviewer account exists)
 
-Approval by a dedicated reviewer account is the next step. It will be enabled only after all of the following are
-true. An independent security review of the first design is the source of this list:
+Approval by a dedicated reviewer account is implemented in `tools/maintainer/reviewer_act.py`. It is a dry run unless
+started with `--act`, and it is switched on only when the project lead has created the reviewer account and team. It
+approves **low-risk pull requests only**; medium and high risk always wait for a maintainer. Each condition below comes
+from an independent security review of the first design, and the column on the right says how it is met:
+
+| Condition | How it is met |
+|---|---|
+| 1. Reviewers isolated | The model reviews and the approval step run as two separate OS users on the build host. Only the approval user can read the reviewer token (mode 0600, checked at start). The model reviews never see it |
+| 2. No model free text posted | The approval body is fixed text. Only the verdict enums of the exact head commit are read from the review results |
+| 3. Risk recomputed | From `main`'s classifier and CODEOWNERS on the live file list. Labels are not read. Base must be `main`; the head must not move between the check and the approval |
+| 4. Pinned merge | The review is bound to the commit (`commit_id`), and auto-merge uses `--match-head-commit`. The ruleset dismisses stale approvals on push |
+| 5. Required checks green | The list is read from the live `main` rules (never hard-coded). The latest run of each must have succeeded on the head commit, across all check-run pages. No readable list means no approval |
+| 6. CODEOWNERS matches the classifier | The reviewers team owns only low-risk paths. `test_reviewer_act.py` walks the repository in CI and fails if the team may approve any file that is not low risk |
+
+The original list:
 
 1. **Both reviewers are isolated.** They run in a container or as a separate OS user with an empty home that holds
    only their own login. Codex's read-only sandbox can still read the host's files, so it is not enough on its own.
