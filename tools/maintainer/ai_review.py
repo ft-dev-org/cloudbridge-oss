@@ -14,8 +14,8 @@ The diff is UNTRUSTED input. Each reviewer gets it on stdin between a random per
 directory, with a minimal environment (no GH_TOKEN or other CB_/GH_ variables; HOME is kept so each CLI finds its own
 login, which is one reason act mode needs a separate OS user) and, for Claude Code, no tools, no MCP servers and no
 user or project settings. Only a verdict enum and short text come back, and they are only written locally. Run it
-only from a checkout of main: it reads its prompts from the working tree. Approving through a dedicated reviewer identity ("act" mode) is deliberately NOT implemented yet; the
-conditions it must meet first are listed in the governance document.
+only from a checkout of main: it reads its prompts from the working tree. It never approves: approval by the dedicated
+reviewer identity is reviewer_act.py, run as a different OS user that alone holds the reviewer token.
 """
 from __future__ import annotations
 
