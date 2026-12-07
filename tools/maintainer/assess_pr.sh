@@ -18,25 +18,28 @@ here="$(cd "$(dirname "$0")" && pwd)"
 work="$RUNNER_TEMP/pr-$PR"
 mkdir -p "$work"
 
-gh api "repos/$REPO/pulls/$PR" > "$work/pr.json"
-state="$(jq -r .state "$work/pr.json")"
-[ "$state" = "open" ] || { echo "pull request $PR is $state: nothing to do"; exit 0; }
+# Risk class: computed from main's classifier and CODEOWNERS on the API file list (fail closed on any doubt). The file
+# list must belong to one head commit: if the pull request moves while it is read, read it again (at most 3 times),
+# then fail closed. Nothing is published from a list that may mix two heads.
+stable=""
+for _attempt in 1 2 3; do
+  gh api "repos/$REPO/pulls/$PR" > "$work/pr.json"
+  state="$(jq -r .state "$work/pr.json")"
+  [ "$state" = "open" ] || { echo "pull request $PR is $state: nothing to do"; exit 0; }
+  changed="$(jq -r .changed_files "$work/pr.json")"
+  case "$changed" in '' | *[!0-9]*) echo "::error::unreadable changed_files"; exit 1 ;; esac
+  gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[]' | jq -s '.' > "$work/files.json"
+  head="$(jq -r .head.sha "$work/pr.json")"
+  now="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)"
+  if [ "$head" = "$now" ]; then stable=1; break; fi
+  echo "pull request $PR moved while it was read: reading it again"
+done
+[ -n "$stable" ] || { echo "::error::pull request $PR kept moving during assessment"; exit 1; }
 author="$(jq -r .user.login "$work/pr.json")"
 assoc="$(jq -r .author_association "$work/pr.json")"
-changed="$(jq -r .changed_files "$work/pr.json")"
-case "$changed" in '' | *[!0-9]*) echo "::error::unreadable changed_files"; exit 1 ;; esac
-
-# Risk class: computed from main's classifier and CODEOWNERS on the API file list (fail closed on any doubt).
-gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[]' | jq -s '.' > "$work/files.json"
 python3 -I "$here/classify_pr.py" "$work/files.json" --changed-files "$changed" > "$work/risk.json"
 risk="$(jq -r .risk "$work/risk.json")"
 case "$risk" in low | medium | high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
-
-# The file list must belong to the head we started with: if the pull request moved meanwhile, publish nothing (the
-# newer push has its own run, and the sweep covers it too).
-head="$(jq -r .head.sha "$work/pr.json")"
-now="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)"
-if [ "$head" != "$now" ]; then echo "pull request $PR moved during assessment: superseded, nothing published"; exit 0; fi
 
 # Exactly one risk label: remove the others first, add ours, then verify (a failure here fails closed in the caller).
 for r in low medium high; do

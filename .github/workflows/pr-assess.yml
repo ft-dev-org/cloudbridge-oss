@@ -122,5 +122,8 @@ jobs:
               unrecovered=1
             fi
           done < "$RUNNER_TEMP/todo.txt"
-          [ -s "$candidates" ] || echo "::error::no candidate pull requests could be determined; the next sweep retries"
+          if [ ! -s "$candidates" ]; then
+            echo "::error::no candidate pull requests could be determined; the next sweep retries"
+            unrecovered=1
+          fi
           exit "$unrecovered"
