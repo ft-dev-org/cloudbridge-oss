@@ -42,21 +42,27 @@ python3 -I "$here/classify_pr.py" "$work/files.json" --changed-files "$changed" 
 risk="$(jq -r .risk "$work/risk.json")"
 case "$risk" in low | medium | high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
 
-# Exactly one risk label: if it is already right, write nothing; otherwise remove the others first, add ours, then
-# verify (a failure here fails closed in the caller).
+# Exactly one risk label: if it is already right, write nothing; otherwise add ours first, then remove the others, then
+# verify. An interruption therefore never removes an existing label before ours is in place (two labels read as "not
+# assessed", never as low), and a failure here fails closed in the caller.
 risk_labels() {
   gh api "repos/$REPO/issues/$PR/labels?per_page=100" --jq '[.[].name | select(startswith("risk: "))] | join(",")'
 }
 labels="$(risk_labels)"
 if [ "$labels" != "risk: $risk" ]; then
+  gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $risk" > /dev/null
   for r in low medium high; do
     if [ "$r" != "$risk" ]; then
       gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20$r" > /dev/null 2>&1 || true
     fi
   done
-  gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $risk" > /dev/null
   labels="$(risk_labels)"
   if [ "$labels" != "risk: $risk" ]; then echo "::error::risk labels are not exactly one"; exit 1; fi
+fi
+# The label must describe the current revision: if the pull request moved while we wrote it, fail closed (the caller
+# labels it high) and let the run that the new push triggered assess it again.
+if [ "$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha + " " + .base.sha + " " + .base.ref')" != "$rev" ]; then
+  echo "::error::pull request $PR moved during assessment"; exit 1
 fi
 echo "pull request $PR: risk $risk"
 
