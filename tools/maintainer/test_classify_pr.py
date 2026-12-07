@@ -57,6 +57,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual([], hints("android/feature/photos/src/main/kotlin/A.kt",
                                    "android/feature/photos/src/test/kotlin/ATest.kt"))
         self.assertEqual([], hints("hub/cloudbridge_hub/app.py", "hub/tests/test_app.py"))
+        self.assertEqual([], hints("hub/cloudbridge_hub/thumbs/x.py", "hub/cloudbridge_hub/thumbs/tests/test_x.py"))
         self.assertEqual([], hints("docs/guide.md"))
 
     def test_summary_shows_only_known_hints(self):

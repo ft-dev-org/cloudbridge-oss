@@ -108,7 +108,7 @@ def _owner_regex(pattern: str) -> re.Pattern[str]:
 
 # Technical hints for the contributor (fixed strings, never file names). Not a risk input.
 PRODUCTION = re.compile(r"(^|/)src/main/|^hub/cloudbridge_hub/|^bridge/Sources/")
-TESTS = re.compile(r"^hub/tests/|^bridge/Tests/|^android/.+/src/(test|androidTest)[A-Za-z]*/")
+TESTS = re.compile(r"^hub/tests/|^bridge/Tests/|^android/.+/src/(test|androidTest)[A-Za-z]*/|(^|/)tests/")
 HINT_NO_TESTS = "production code changed without test changes"
 
 
