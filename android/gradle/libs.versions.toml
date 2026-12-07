@@ -23,7 +23,7 @@ serialization = "1.7.3"
 coroutines = "1.11.0"
 coil = "3.0.4"
 media3 = "1.5.1"
-camerax = "1.4.1"
+camerax = "1.7.0"
 zxing = "3.5.4"
 junit = "4.13.2"
 # JVM-side SQLite for the Room migration and purge-invariant tests (same version Room's compiler already uses).
