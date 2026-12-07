@@ -106,6 +106,12 @@ def _owner_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("^" + rx + ("" if p.endswith("/") else "$"))
 
 
+# Technical hints for the contributor (fixed strings, never file names). Not a risk input.
+PRODUCTION = re.compile(r"(^|/)src/main/|^hub/cloudbridge_hub/|^bridge/Sources/")
+TESTS = re.compile(r"^hub/tests/|^bridge/Tests/|^android/.+/src/(test|androidTest)[A-Za-z]*/|(^|/)tests/")
+HINT_NO_TESTS = "production code changed without test changes"
+
+
 def classify(files: object, security_patterns: list[str], changed_files: int | None = None) -> dict:
     if not isinstance(files, list) or not files:
         return {"risk": "high", "reasons": ["no readable file list (fail closed)"], "areas": []}
@@ -146,7 +152,10 @@ def classify(files: object, security_patterns: list[str], changed_files: int | N
             risk = "medium"
     paths = [p for p, _ in entries]
     areas = sorted({name for prefix, name in AREAS for p in paths if p.startswith(prefix)})
-    return {"risk": risk, "reasons": sorted(reasons), "areas": areas}
+    hints = []
+    if any(PRODUCTION.search(p) for p in paths) and not any(TESTS.search(p) for p in paths):
+        hints.append(HINT_NO_TESTS)
+    return {"risk": risk, "reasons": sorted(reasons), "areas": areas, "hints": hints}
 
 
 def main(argv: list[str]) -> int:
@@ -168,7 +177,7 @@ def main(argv: list[str]) -> int:
     result = classify(files, sec, a.changed_files)
     if not sec:
         result = {"risk": "high", "reasons": ["CODEOWNERS security section missing (fail closed)"],
-                  "areas": result["areas"]}
+                  "areas": result["areas"], "hints": result.get("hints", [])}
     json.dump(result, sys.stdout)
     sys.stdout.write("\n")
     return 0

@@ -49,6 +49,23 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("medium", risk("hub/cloudbridge_hub/thumbs/tests/evil.py"))
         self.assertEqual("medium", risk("android/feature/photos/src/main/tests/Evil.kt"))
 
+    def test_hint_production_code_without_tests(self):
+        def hints(*paths):
+            return c.classify([{"filename": p, "status": "modified"} for p in paths], SEC)["hints"]
+        self.assertEqual(["production code changed without test changes"],
+                         hints("android/feature/photos/src/main/kotlin/A.kt"))
+        self.assertEqual([], hints("android/feature/photos/src/main/kotlin/A.kt",
+                                   "android/feature/photos/src/test/kotlin/ATest.kt"))
+        self.assertEqual([], hints("hub/cloudbridge_hub/app.py", "hub/tests/test_app.py"))
+        self.assertEqual([], hints("hub/cloudbridge_hub/thumbs/x.py", "hub/cloudbridge_hub/thumbs/tests/test_x.py"))
+        self.assertEqual([], hints("docs/guide.md"))
+
+    def test_summary_shows_only_known_hints(self):
+        text = s.render({"risk": "medium", "hints": ["production code changed without test changes",
+                                                              "<script>evil</script>"]}, "someone", "NONE")
+        self.assertIn("**Tip:**", text)
+        self.assertNotIn("evil", text)
+
     def test_hub_tests_of_security_modules_are_not_low(self):
         self.assertEqual("medium", risk("hub/tests/test_security_headers.py"))
         self.assertEqual("medium", risk("hub/tests/test_tlsutil.py"))
