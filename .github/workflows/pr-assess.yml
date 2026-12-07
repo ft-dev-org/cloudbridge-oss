@@ -6,25 +6,25 @@
 #
 # Security model (no pull_request_target, which GitHub restricts on public repositories):
 # - pr-assess-trigger.yml runs on `pull_request` with no permissions and no secrets. Its completion starts this
-#   workflow.
-# - This workflow (`workflow_run`) always runs the DEFAULT branch's workflow file and code, with a write token. It never
-#   downloads artifacts, never checks out the pull request and never builds or runs anything from it.
-# - The pull request is found from the head commit SHA that GitHub itself reports for the triggering run (validated as
-#   40 hex characters), never from output of the trigger workflow, which a pull request controls.
+#   workflow; nothing it produces is used.
+# - This workflow always runs the DEFAULT branch's workflow file and code, with a write token. It never downloads
+#   artifacts, never checks out a pull request and never builds or runs anything from one.
+# - Every run (trigger, 30-minute sweep or manual) assesses EVERY open pull request, read through the API. So a pull
+#   request that edits or disables its own trigger, a fork run waiting for first-time approval, a Dependabot pull
+#   request and a run dropped from the concurrency queue are all covered by the next run that does execute.
 # - The risk class comes from main's classifier and main's CODEOWNERS applied to the API file list, so a pull request
 #   cannot change its own class. Contributor-controlled strings never reach a shell.
-# - Any failure labels the pull request "risk: high" (fail closed). A label is a hint for people and tools, never a
-#   permission. This job approves nothing and merges nothing.
-# Dependabot-initiated runs are skipped: GitHub gives them a read-only token, and dependency updates follow
-# docs/governance/dependency-policy.md.
+# - Any failure labels the affected pull requests "risk: high" (fail closed). A label is a hint for people and tools,
+#   never a permission. This job approves nothing and merges nothing.
+# Runs that Dependabot itself starts are skipped (GitHub gives them a read-only token); the sweep labels Dependabot
+# pull requests, and dependency updates follow docs/governance/dependency-policy.md. GitHub pauses scheduled
+# workflows in public repositories after 60 days without activity: re-enable it in the Actions tab if that happens.
 name: Contribution assessment
 
 on:
   workflow_run:
     workflows: ["Contribution assessment (trigger)"]
     types: [completed]
-  # Sweep: re-assesses every open pull request from the default branch. A pull request can edit or disable the
-  # trigger workflow and first-time fork runs wait for approval; the sweep covers both (and Dependabot pull requests).
   schedule:
     - cron: "17,47 * * * *"
   workflow_dispatch:
@@ -32,7 +32,8 @@ on:
 permissions: {}
 
 # One queue for every entry point, so two runs never update the same pull request at the same time. GitHub keeps at
-# most one pending run per group; a pending run replaced by a newer one is covered by that run or the next sweep.
+# most one pending run per group; a pending run replaced by a newer one loses nothing, since every run assesses
+# every open pull request.
 concurrency:
   group: pr-assess
   cancel-in-progress: false
@@ -53,29 +54,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (default branch: the default for workflow_run)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (default branch for workflow_run/schedule)
         with:
           persist-credentials: false
-      - name: Find the pull requests to assess
-        env:
-          EVENT: ${{ github.event_name }}
+      - name: List open pull requests
         run: |
           set -euo pipefail
-          raw="$RUNNER_TEMP/prs.raw"
-          if [ "$EVENT" = "workflow_run" ]; then
-            if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::unexpected head SHA"; exit 1; fi
-            # Pull requests associated with the commit (also matches a head that was pushed over since), plus any
-            # open pull request whose current head it is. Each is assessed on its CURRENT file list.
-            gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' > "$raw"
-            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-              --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" >> "$raw"
-          else
-            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .number' > "$raw"
-          fi
-          { grep -E '^[0-9]+$' "$raw" || true; } | sort -un > "$RUNNER_TEMP/prs.txt"
-          if [ ! -s "$RUNNER_TEMP/prs.txt" ]; then echo "::notice::no open pull request to assess"; fi
+          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .number' > "$RUNNER_TEMP/prs.raw"
+          { grep -E '^[0-9]+$' "$RUNNER_TEMP/prs.raw" || true; } | sort -un > "$RUNNER_TEMP/prs.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/prs.txt") open pull request(s)"
       - name: Assess
         run: |
           set -euo pipefail
@@ -90,22 +78,15 @@ jobs:
           done < "$RUNNER_TEMP/prs.txt"
           exit "$status"
       - name: Fail closed
-        # Any failure, timeout or cancellation: every candidate pull request NOT recorded as assessed successfully
-        # gets risk: high, verified, then the lower labels are removed. If discovery itself failed, it is retried.
+        # Any failure, timeout or cancellation: every open pull request NOT recorded as assessed successfully gets
+        # risk: high (confirmed before the lower labels are removed). If listing failed, it is retried here.
         if: failure() || cancelled()
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           candidates="$RUNNER_TEMP/candidates.txt"
           if [ -s "$RUNNER_TEMP/prs.txt" ]; then
             cp "$RUNNER_TEMP/prs.txt" "$candidates"
-          elif [ "$EVENT" != "workflow_run" ]; then
+          else
             gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .number' > "$candidates" || true
-          elif [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            { gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' || true
-              gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-                --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" || true
-            } > "$candidates"
           fi
           touch "$candidates" "$RUNNER_TEMP/ok.txt"
           unrecovered=0
@@ -118,12 +99,12 @@ jobs:
               done
               echo "pull request $pr: risk high (fail closed)"
             else
-              echo "::error::could not label pull request $pr risk: high; it stays unassessed until the next sweep"
+              echo "::error::could not label pull request $pr risk: high; it stays unassessed until the next run"
               unrecovered=1
             fi
           done < "$RUNNER_TEMP/todo.txt"
           if [ ! -s "$candidates" ]; then
-            echo "::error::no candidate pull requests could be determined; the next sweep retries"
+            echo "::error::the open pull requests could not be listed; the next run retries"
             unrecovered=1
           fi
           exit "$unrecovered"
