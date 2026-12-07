@@ -32,17 +32,21 @@ python3 -I "$here/classify_pr.py" "$work/files.json" --changed-files "$changed" 
 risk="$(jq -r .risk "$work/risk.json")"
 case "$risk" in low | medium | high) ;; *) echo "::error::unexpected risk class"; exit 1 ;; esac
 
-# Exactly one risk label.
-gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $risk" > /dev/null
+# Exactly one risk label: remove the others first, add ours, then verify (a failure here fails closed in the caller).
 for r in low medium high; do
   if [ "$r" != "$risk" ]; then
     gh api -X DELETE "repos/$REPO/issues/$PR/labels/risk:%20$r" > /dev/null 2>&1 || true
   fi
 done
+gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=risk: $risk" > /dev/null
+labels="$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" --jq '[.[].name | select(startswith("risk: "))] | join(",")')"
+if [ "$labels" != "risk: $risk" ]; then echo "::error::risk labels are not exactly one"; exit 1; fi
 echo "pull request $PR: risk $risk"
 
 # One sticky contributor comment (not for Dependabot: dependency updates follow docs/governance/dependency-policy.md).
+# The label above is the security-relevant result; a failure from here on only warns, so it cannot override it.
 [ "$author" = "dependabot[bot]" ] && exit 0
+trap 'echo "::warning::contributor comment for pull request $PR was not updated"; exit 0' ERR
 python3 -I "$here/pr_summary.py" "$work/risk.json" "$author" "$assoc" > "$work/comment.md"
 marker='<!-- cloudbridge-contribution-assessment -->'
 gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \

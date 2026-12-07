@@ -14,7 +14,9 @@ Within a minute or two, the **Contribution assessment** workflow does two things
 How it stays safe: a tiny trigger workflow runs on the pull request with no permissions and no secrets. When it
 completes, the assessment itself runs from `main` (`workflow_run`). It reads the pull request only through the GitHub
 API and never checks out, builds or runs contributor code with its write token. For a first-time contributor from a
-fork, GitHub asks a maintainer to approve the first workflow run; the assessment follows once that happens.
+fork, GitHub asks a maintainer to approve the first workflow run. A sweep from `main` every 30 minutes also
+re-assesses every open pull request, including ones whose trigger did not run. A missing or outdated label means
+"not yet assessed", never "low risk"; labels are hints, and nothing grants access or merges because of one.
 
 The risk class depends only on which paths changed (`tools/maintainer/classify_pr.py` and `CODEOWNERS`, both from
 `main`, so a pull request cannot change its own class):

@@ -23,21 +23,27 @@ on:
   workflow_run:
     workflows: ["Contribution assessment (trigger)"]
     types: [completed]
+  # Sweep: re-assesses every open pull request from the default branch. A pull request can edit or disable the
+  # trigger workflow and first-time fork runs wait for approval; the sweep covers both (and Dependabot pull requests).
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: pr-assess-${{ github.event.workflow_run.head_sha }}
+  group: pr-assess-${{ github.event.workflow_run.head_sha || 'sweep' }}
   cancel-in-progress: false
 
 jobs:
   assess:
     name: Assess risk and update the contributor summary
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.actor.login != 'dependabot[bot]'
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.actor.login != 'dependabot[bot]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
@@ -50,22 +56,54 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (default branch: the default for workflow_run)
         with:
           persist-credentials: false
-      - name: Assess every open pull request at this head commit
+      - name: Find the pull requests to assess
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::unexpected head SHA"; exit 1; fi
-          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-            --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" > "$RUNNER_TEMP/prs.txt"
+          raw="$RUNNER_TEMP/prs.raw"
+          if [ "$EVENT" = "workflow_run" ]; then
+            if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::unexpected head SHA"; exit 1; fi
+            # Pull requests associated with the commit (also matches a head that was pushed over since), plus any
+            # open pull request whose current head it is. Each is assessed on its CURRENT file list.
+            gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' > "$raw"
+            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+              --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" >> "$raw"
+          else
+            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .number' > "$raw"
+          fi
+          { grep -E '^[0-9]+$' "$raw" || true; } | sort -un > "$RUNNER_TEMP/prs.txt"
+          if [ ! -s "$RUNNER_TEMP/prs.txt" ]; then echo "::notice::no open pull request to assess"; fi
+      - name: Assess
+        run: |
+          set -euo pipefail
           status=0
           while read -r pr; do
-            [[ "$pr" =~ ^[0-9]+$ ]] || continue
             if ! bash tools/maintainer/assess_pr.sh "$pr"; then
               status=1
               echo "::warning::assessment of pull request $pr failed: labelling it risk: high (fail closed)"
-              gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=risk: high" > /dev/null || true
-              for r in low medium; do
-                gh api -X DELETE "repos/$REPO/issues/$pr/labels/risk:%20$r" > /dev/null 2>&1 || true
-              done
+              echo "$pr" >> "$RUNNER_TEMP/failed.txt"
             fi
           done < "$RUNNER_TEMP/prs.txt"
           exit "$status"
+      - name: Fail closed
+        # Any failure, timeout or cancellation: every pull request of this commit that was not assessed successfully
+        # (or all of them, if the lookup itself failed) gets risk: high, and the lower labels are removed.
+        if: failure() || cancelled()
+        run: |
+          if [ -s "$RUNNER_TEMP/failed.txt" ]; then
+            prs="$(cat "$RUNNER_TEMP/failed.txt")"
+          elif [ -s "$RUNNER_TEMP/prs.txt" ]; then
+            prs="$(cat "$RUNNER_TEMP/prs.txt")"
+          elif [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            prs="$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[] | select(.state == "open") | .number' || true)"
+          else
+            prs=""
+          fi
+          for pr in $prs; do
+            [[ "$pr" =~ ^[0-9]+$ ]] || continue
+            gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=risk: high" > /dev/null || true
+            for r in low medium; do
+              gh api -X DELETE "repos/$REPO/issues/$pr/labels/risk:%20$r" > /dev/null 2>&1 || true
+            done
+          done
