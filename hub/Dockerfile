@@ -7,7 +7,7 @@
 # the roughly 15x slower emulation exceeds. amd64 has not yet been verified on native hardware; CI runs a non-blocking
 # native amd64 job.
 # Base pinned by digest: the multi-arch OCI index of python:3.12-slim (amd64 and arm64 included), 2026-11-25.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 ARG UID=1000
 ARG GID=1000
