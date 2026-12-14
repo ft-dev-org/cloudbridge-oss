@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 CloudBridge contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Unprivileged trigger for the contribution assessment (docs/governance/contribution-pipeline.md).
+#
+# This workflow runs in the pull request's own context, so a pull request can change it. That is why it has no token
+# permissions, receives no secrets, checks nothing out and produces nothing that is trusted: its only purpose is to
+# complete, which starts pr-assess.yml (workflow_run). pr-assess.yml always runs from the default branch and
+# identifies the pull request from the commit GitHub reports, not from anything this workflow outputs.
+name: Contribution assessment (trigger)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Request the contribution assessment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "The assessment runs from the default branch (pr-assess.yml); nothing from this pull request is used."

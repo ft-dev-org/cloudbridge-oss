@@ -27,6 +27,19 @@ NEXT = {
 }
 
 
+HINTS = {  # only our own fixed hint strings are shown; anything else in risk.json is ignored
+    "production code changed without test changes":
+        "**Tip:** this changes production code but no tests. A test that fails without your change and passes "
+        "with it makes the review much faster. If a test is not practical here, a short note on how you verified "
+        "the change is just as welcome.",
+}
+
+
+def _hints(risk: dict) -> list[str]:
+    out = [HINTS[h] for h in risk.get("hints", []) if isinstance(h, str) and h in HINTS]
+    return [line for h in out for line in (h, "")]
+
+
 def render(risk: dict, login: str, assoc: str) -> str:
     level = risk.get("risk") if risk.get("risk") in NEXT else "high"
     reasons = [r for r in risk.get("reasons", []) if isinstance(r, str) and re.fullmatch(r"[A-Za-z0-9 ,()/'-]{1,80}", r)]
@@ -42,6 +55,7 @@ def render(risk: dict, login: str, assoc: str) -> str:
         "",
         NEXT[level],
         "",
+        *_hints(risk),
         "**Checklist** (the checks below this pull request show the details):",
         f"- Every commit has a `Signed-off-by` line ([DCO]({BASE}/CONTRIBUTING.md)). If the *DCO sign-off* check "
         "fails, its summary shows the two commands that fix it.",
