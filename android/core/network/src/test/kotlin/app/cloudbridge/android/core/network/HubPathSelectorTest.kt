@@ -280,7 +280,10 @@ class HubPathSelectorTest {
         try {
             s.enqueue(MockResponse().setBody("""{"ok":true}"""))
             val f = CountingFactory()
-            assertEquals("probe not OK: $notOk", ProbeOutcome.OK, prober(s).probe(f, 2_000))
+            // Probe first: the message argument is evaluated before later arguments, so it must not be built until the
+            // probe has run (otherwise it always shows an empty list; issue #92).
+            val outcome = prober(s).probe(f, 2_000)
+            assertEquals("probe not OK: $notOk", ProbeOutcome.OK, outcome)
             assertEquals(1, f.created.get())
             val req = s.takeRequest()
             assertEquals("/healthz", req.path)
